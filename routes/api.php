@@ -1,8 +1,27 @@
+
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PaletteController;
 
-// API CRUD Palette
-Route::apiResource('palettes', PaletteController::class);
+// Authentication
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login']);
+Route::post('/logout', [AuthController::class, 'logout']);
+Route::post('/refresh', [AuthController::class, 'refresh']);
 
+// Protected API
+Route::middleware('auth:api')->group(function () {
+
+    // Admin Only
+    Route::middleware('role:admin')->group(function () {
+
+        Route::get('/palettes', [PaletteController::class, 'index']);
+        Route::post('/palettes', [PaletteController::class, 'store']);
+        Route::put('/palettes/{id}', [PaletteController::class, 'update']);
+        Route::delete('/palettes/{id}', [PaletteController::class, 'destroy']);
+
+    });
+
+});
