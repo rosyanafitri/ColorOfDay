@@ -7,10 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 class Palette extends Model
 {
     protected $fillable = [
-        'nama_palette',
-        'kategori',
-        'array_warna',
-    ];
+    'nama_palette',
+    'kategori',
+    'array_warna',
+    'image',
+];
 
     protected $casts = [
         'array_warna' => 'array',
