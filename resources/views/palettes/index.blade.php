@@ -7,13 +7,18 @@
     <title>Color Of Day</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Arial, sans-serif;
             background: #f5f5f5;
             padding: 30px;
+            margin: 0;
         }
 
-        h1 {
+        h1, .subtitle {
             text-align: center;
         }
 
@@ -25,11 +30,14 @@
             border-radius: 12px;
         }
 
-        input, select, button {
+        input, button {
             width: 100%;
             padding: 10px;
             margin: 8px 0;
-            box-sizing: border-box;
+        }
+
+        input[type="color"] {
+            height: 45px;
         }
 
         button {
@@ -40,12 +48,31 @@
             color: white;
         }
 
+        button:hover {
+            opacity: 0.85;
+        }
+
+        .logout {
+            background: #c0392b;
+            max-width: 150px;
+            display: block;
+            margin: 20px auto;
+        }
+
         .card {
             background: white;
             width: 280px;
             padding: 20px;
             border-radius: 12px;
             box-shadow: 0 2px 8px #ddd;
+        }
+
+        .card img {
+            width: 100%;
+            height: 160px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-top: 10px;
         }
 
         #palette-container {
@@ -58,6 +85,7 @@
         .colors {
             display: flex;
             gap: 8px;
+            margin: 12px 0;
         }
 
         .color {
@@ -79,208 +107,502 @@
         .delete {
             background: #c0392b;
         }
+
+        .hidden {
+            display: none;
+        }
+
+        .message {
+            text-align: center;
+            margin: 15px;
+        }
     </style>
 </head>
 
 <body>
 
     <h1>Color Of Day</h1>
-    <p style="text-align:center">Kelola Palette Warna</p>
+    <p class="subtitle">Kelola Palette Warna</p>
 
-    <!-- FORM TAMBAH DAN EDIT -->
-    <div class="form-container">
-        <h2 id="form-title">Tambah Palette</h2>
+    <!-- LOGIN ADMIN -->
+    <div class="form-container" id="login-container">
+        <h2>Login Admin</h2>
 
-        <form id="palette-form">
-            <input type="hidden" id="palette-id">
+        <form id="login-form">
+            <label>Email</label>
+            <input
+                type="email"
+                id="login-email"
+                placeholder="Masukkan email admin"
+                required
+            >
 
-            <label>Nama Palette</label>
-            <input type="text" id="nama_palette"
-                   placeholder="Contoh: Ocean Blue" required>
+            <label>Password</label>
+            <input
+                type="password"
+                id="login-password"
+                placeholder="Masukkan password"
+                required
+            >
 
-            <label>Kategori</label>
-            <input type="text" id="kategori"
-                   placeholder="Contoh: Calm" required>
-
-            <label>Warna 1</label>
-            <input type="color" id="warna1" value="#F4A261">
-
-            <label>Warna 2</label>
-            <input type="color" id="warna2" value="#E9C46A">
-
-            <label>Warna 3</label>
-            <input type="color" id="warna3" value="#264653">
-
-            <button type="submit">Simpan Palette</button>
-            <button type="button" onclick="resetForm()">
-                Batal / Reset
-            </button>
+            <button type="submit">Login</button>
         </form>
     </div>
 
-    <!-- DAFTAR PALETTE -->
-    <h2 style="text-align:center">Daftar Palette</h2>
+    <!-- AREA ADMIN -->
+    <div id="admin-container" class="hidden">
 
-    <div id="palette-container">
-        Memuat data...
+        <button
+            type="button"
+            class="logout"
+            id="logout-button"
+        >
+            Logout
+        </button>
+
+        <!-- FORM TAMBAH DAN EDIT -->
+        <div class="form-container">
+            <h2 id="form-title">Tambah Palette</h2>
+
+            <form id="palette-form">
+
+                <input type="hidden" id="palette-id">
+
+                <label>Nama Palette</label>
+                <input
+                    type="text"
+                    id="nama_palette"
+                    placeholder="Contoh: Ocean Blue"
+                    required
+                >
+
+                <label>Kategori</label>
+                <input
+                    type="text"
+                    id="kategori"
+                    placeholder="Contoh: Calm"
+                    required
+                >
+
+                <label>Warna 1</label>
+                <input type="color" id="warna1" value="#F4A261">
+
+                <label>Warna 2</label>
+                <input type="color" id="warna2" value="#E9C46A">
+
+                <label>Warna 3</label>
+                <input type="color" id="warna3" value="#264653">
+
+                <label>Gambar Palette (Opsional)</label>
+                <input
+                    type="file"
+                    id="image"
+                    accept="image/png,image/jpeg,image/webp"
+                >
+
+                <button type="submit">Simpan Palette</button>
+
+                <button
+                    type="button"
+                    id="reset-button"
+                >
+                    Batal / Reset
+                </button>
+
+            </form>
+        </div>
+
+        <!-- DAFTAR PALETTE -->
+        <h2 style="text-align:center">Daftar Palette</h2>
+
+        <p id="loading-message" class="message"></p>
+
+        <div id="palette-container"></div>
+
     </div>
 
     <script>
+        // KONFIGURASI API
         const API = '/api/palettes';
+        const LOGIN_API = '/api/login';
+        const LOGOUT_API = '/api/logout';
 
-        // READ
-        function loadPalettes() {
-            fetch(API)
-                .then(response => response.json())
-                .then(result => {
-                    const container =
-                        document.getElementById('palette-container');
+        // MENGAMBIL TOKEN
+        function getToken() {
+            return localStorage.getItem('token');
+        }
 
-                    container.innerHTML = '';
+        // HEADER UNTUK REQUEST API
+        function getHeaders() {
+            return {
+                'Accept': 'application/json',
+                'Authorization': `Bearer ${getToken()}`
+            };
+        }
 
-                    result.data.forEach(palette => {
-                        container.innerHTML += `
-                            <div class="card">
-                                <h2>${palette.nama_palette}</h2>
-                                <p>Kategori: ${palette.kategori}</p>
+        // MENANGANI RESPONSE API
+        async function handleResponse(response) {
+            const result = await response.json().catch(() => ({}));
 
-                                <div class="colors">
-                                    ${palette.array_warna.map(warna => `
-                                        <div class="color"
-                                             style="background:${warna}">
-                                        </div>
-                                    `).join('')}
-                                </div>
+            if (response.status === 401) {
+                logoutAdmin(false);
+                throw new Error('Sesi login berakhir. Silakan login kembali.');
+            }
 
-                                <div class="actions">
-                                    <button onclick="editPalette(${palette.id})">
-                                        Edit
-                                    </button>
+            if (!response.ok) {
+                const message = result.message ||
+                    'Terjadi kesalahan pada server';
 
-                                    <button class="delete"
-                                            onclick="deletePalette(${palette.id})">
-                                        Hapus
-                                    </button>
-                                </div>
-                            </div>
-                        `;
+                throw new Error(message);
+            }
+
+            return result;
+        }
+
+        // MENAMPILKAN AREA BERDASARKAN STATUS LOGIN
+        function updateLoginDisplay() {
+            const isLoggedIn = !!getToken();
+
+            document.getElementById('login-container').style.display =
+                isLoggedIn ? 'none' : 'block';
+
+            document.getElementById('admin-container').style.display =
+                isLoggedIn ? 'block' : 'none';
+        }
+
+        // LOGIN ADMIN
+        document.getElementById('login-form')
+            .addEventListener('submit', async function(event) {
+
+                event.preventDefault();
+
+                const email =
+                    document.getElementById('login-email').value;
+
+                const password =
+                    document.getElementById('login-password').value;
+
+                try {
+                    const response = await fetch(LOGIN_API, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            email: email,
+                            password: password
+                        })
                     });
+
+                    const result = await handleResponse(response);
+
+                    localStorage.setItem('token', result.token);
+
+                    alert('Login berhasil!');
+
+                    document.getElementById('login-form').reset();
+
+                    updateLoginDisplay();
+
+                    loadPalettes();
+
+                } catch (error) {
+                    alert(error.message);
+                }
+            });
+
+        // LOGOUT ADMIN
+        async function logoutAdmin(sendRequest = true) {
+
+            if (sendRequest && getToken()) {
+                try {
+                    await fetch(LOGOUT_API, {
+                        method: 'POST',
+                        headers: getHeaders()
+                    });
+                } catch (error) {
+                    console.error(error);
+                }
+            }
+
+            localStorage.removeItem('token');
+
+            document.getElementById('palette-container').innerHTML = '';
+
+            resetForm();
+            updateLoginDisplay();
+
+            if (sendRequest) {
+                alert('Berhasil logout!');
+            }
+        }
+
+        document.getElementById('logout-button')
+            .addEventListener('click', function() {
+                logoutAdmin();
+            });
+
+        // READ: MENGAMBIL SEMUA PALETTE
+        async function loadPalettes() {
+
+            const container =
+                document.getElementById('palette-container');
+
+            const loading =
+                document.getElementById('loading-message');
+
+            loading.textContent = 'Memuat data palette...';
+
+            try {
+                const response = await fetch(API, {
+                    method: 'GET',
+                    headers: getHeaders()
                 });
+
+                const result = await handleResponse(response);
+
+                container.innerHTML = '';
+
+                if (!result.data || result.data.length === 0) {
+                    loading.textContent = 'Belum ada data palette.';
+                    return;
+                }
+
+                loading.textContent = '';
+
+                result.data.forEach(palette => {
+
+                    const card = document.createElement('div');
+                    card.className = 'card';
+
+                    const title = document.createElement('h2');
+                    title.textContent = palette.nama_palette;
+
+                    const category = document.createElement('p');
+                    category.textContent = 'Kategori: ' + palette.kategori;
+
+                    card.appendChild(title);
+                    card.appendChild(category);
+
+                    // MENAMPILKAN GAMBAR
+                    if (palette.image) {
+                        const image = document.createElement('img');
+                        image.src = '/storage/' + palette.image;
+                        image.alt = palette.nama_palette;
+                        card.appendChild(image);
+                    }
+
+                    // MENAMPILKAN WARNA
+                    const colors = document.createElement('div');
+                    colors.className = 'colors';
+
+                    (palette.array_warna || []).forEach(warna => {
+                        const color = document.createElement('div');
+                        color.className = 'color';
+                        color.style.backgroundColor = warna;
+                        color.title = warna;
+
+                        colors.appendChild(color);
+                    });
+
+                    card.appendChild(colors);
+
+                    // TOMBOL EDIT DAN HAPUS
+                    const actions = document.createElement('div');
+                    actions.className = 'actions';
+
+                    const editButton = document.createElement('button');
+                    editButton.textContent = 'Edit';
+                    editButton.addEventListener('click', () => {
+                        editPalette(palette.id);
+                    });
+
+                    const deleteButton = document.createElement('button');
+                    deleteButton.textContent = 'Hapus';
+                    deleteButton.className = 'delete';
+                    deleteButton.addEventListener('click', () => {
+                        deletePalette(palette.id);
+                    });
+
+                    actions.appendChild(editButton);
+                    actions.appendChild(deleteButton);
+
+                    card.appendChild(actions);
+                    container.appendChild(card);
+                });
+
+            } catch (error) {
+                loading.textContent = error.message;
+            }
         }
 
         // CREATE DAN UPDATE
         document.getElementById('palette-form')
-            .addEventListener('submit', function(event) {
+            .addEventListener('submit', async function(event) {
+
                 event.preventDefault();
 
-                const id = document.getElementById('palette-id').value;
+                const id =
+                    document.getElementById('palette-id').value;
 
-                const data = {
-                    nama_palette:
-                        document.getElementById('nama_palette').value,
+                const formData = new FormData();
 
-                    kategori:
-                        document.getElementById('kategori').value,
+                formData.append(
+                    'nama_palette',
+                    document.getElementById('nama_palette').value
+                );
 
-                    array_warna: [
-                        document.getElementById('warna1').value,
-                        document.getElementById('warna2').value,
-                        document.getElementById('warna3').value
-                    ]
-                };
+                formData.append(
+                    'kategori',
+                    document.getElementById('kategori').value
+                );
 
-                const url = id ? `${API}/${id}` : API;
-                const method = id ? 'PATCH' : 'POST';
+                formData.append(
+                    'array_warna[]',
+                    document.getElementById('warna1').value
+                );
 
-                fetch(url, {
-                    method: method,
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify(data)
-                })
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Gagal menyimpan palette');
-                    }
-                    return response.json();
-                })
-                .then(() => {
-                    alert('Palette berhasil disimpan!');
+                formData.append(
+                    'array_warna[]',
+                    document.getElementById('warna2').value
+                );
+
+                formData.append(
+                    'array_warna[]',
+                    document.getElementById('warna3').value
+                );
+
+                const image =
+                    document.getElementById('image').files[0];
+
+                if (image) {
+                    formData.append('image', image);
+                }
+
+                let url = API;
+
+                if (id) {
+                    url = `${API}/${id}`;
+                    formData.append('_method', 'PUT');
+                }
+
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: getHeaders(),
+                        body: formData
+                    });
+
+                    await handleResponse(response);
+
+                    alert(
+                        id
+                            ? 'Palette berhasil diperbarui!'
+                            : 'Palette berhasil ditambahkan!'
+                    );
+
                     resetForm();
                     loadPalettes();
-                })
-                .catch(error => alert(error.message));
+
+                } catch (error) {
+                    alert(error.message);
+                }
             });
 
-        // MENGAMBIL DATA UNTUK EDIT
-        function editPalette(id) {
-            fetch(`${API}/${id}`)
-                .then(response => response.json())
-                .then(result => {
-                    const palette = result.data;
+        // MENGAMBIL SATU PALETTE UNTUK DIEDIT
+        async function editPalette(id) {
 
-                    document.getElementById('palette-id').value =
-                        palette.id;
-
-                    document.getElementById('nama_palette').value =
-                        palette.nama_palette;
-
-                    document.getElementById('kategori').value =
-                        palette.kategori;
-
-                    document.getElementById('warna1').value =
-                        palette.array_warna[0] || '#F4A261';
-
-                    document.getElementById('warna2').value =
-                        palette.array_warna[1] || '#E9C46A';
-
-                    document.getElementById('warna3').value =
-                        palette.array_warna[2] || '#264653';
-
-                    document.getElementById('form-title').textContent =
-                        'Edit Palette';
-
-                    window.scrollTo(0, 0);
+            try {
+                const response = await fetch(`${API}/${id}`, {
+                    method: 'GET',
+                    headers: getHeaders()
                 });
+
+                const result = await handleResponse(response);
+
+                const palette = result.data;
+
+                document.getElementById('palette-id').value =
+                    palette.id;
+
+                document.getElementById('nama_palette').value =
+                    palette.nama_palette;
+
+                document.getElementById('kategori').value =
+                    palette.kategori;
+
+                document.getElementById('warna1').value =
+                    palette.array_warna[0] || '#F4A261';
+
+                document.getElementById('warna2').value =
+                    palette.array_warna[1] || '#E9C46A';
+
+                document.getElementById('warna3').value =
+                    palette.array_warna[2] || '#264653';
+
+                document.getElementById('form-title').textContent =
+                    'Edit Palette';
+
+                window.scrollTo({
+                    top: 0,
+                    behavior: 'smooth'
+                });
+
+            } catch (error) {
+                alert(error.message);
+            }
         }
 
-        // DELETE
-        function deletePalette(id) {
-            if (!confirm('Yakin ingin menghapus palette ini?')) {
+        // DELETE: MENGHAPUS PALETTE
+        async function deletePalette(id) {
+
+            const confirmation = confirm(
+                'Yakin ingin menghapus palette ini?'
+            );
+
+            if (!confirmation) {
                 return;
             }
 
-            fetch(`${API}/${id}`, {
-                method: 'DELETE',
-                headers: {
-                    'Accept': 'application/json'
-                }
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Gagal menghapus palette');
-                }
-                return response.json();
-            })
-            .then(() => {
+            try {
+                const response = await fetch(`${API}/${id}`, {
+                    method: 'DELETE',
+                    headers: getHeaders()
+                });
+
+                await handleResponse(response);
+
                 alert('Palette berhasil dihapus!');
+
                 loadPalettes();
-            })
-            .catch(error => alert(error.message));
+
+            } catch (error) {
+                alert(error.message);
+            }
         }
 
         // RESET FORM
         function resetForm() {
+
             document.getElementById('palette-form').reset();
+
             document.getElementById('palette-id').value = '';
+
             document.getElementById('form-title').textContent =
                 'Tambah Palette';
         }
 
-        // TAMPILKAN DATA SAAT HALAMAN DIBUKA
-        loadPalettes();
+        document.getElementById('reset-button')
+            .addEventListener('click', resetForm);
+
+        // CEK STATUS LOGIN SAAT HALAMAN DIBUKA
+        updateLoginDisplay();
+
+        if (getToken()) {
+            loadPalettes();
+        }
+
     </script>
 
 </body>
